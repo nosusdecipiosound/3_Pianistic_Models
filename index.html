@@ -215,11 +215,8 @@ function startTick(){ if(!ticking){ ticking=true; requestAnimationFrame(tick); }
 $("tend").textContent=fmt(DUR0); draw(0);
 addEventListener("resize",redraw);
 
-/* ---------- when the listener started (kept on the phone, so a reopened page can rejoin) ---------- */
-const SKEY="tpm-start-v"+VERSION; let startMem=null;
-function setStart(t){ startMem=t; try{ t==null?localStorage.removeItem(SKEY):localStorage.setItem(SKEY,String(t)); }catch(e){} }
-function getStart(){ try{ const v=localStorage.getItem(SKEY); if(v) return +v; }catch(e){} return startMem; }
-function elapsed(){ const s=getStart(); return s?(Date.now()-s)/1000:0; }
+/* an earlier version remembered when Play was pressed; clear that so a reloaded page is always ready */
+try{ for(let i=localStorage.length-1;i>=0;i--){ const k=localStorage.key(i); if(k&&k.startsWith("tpm-start-")) localStorage.removeItem(k); } }catch(e){}
 
 /* ---------- download once, keep it on the phone for offline use ---------- */
 const CACHE="tpm-audio-v"+VERSION, KEY=AUDIO+"?v="+VERSION;
@@ -245,11 +242,7 @@ async function prepare(){
     if(!blob){ blob=await download(); await toCache(blob); }
     audio.src=URL.createObjectURL(blob);         // the whole file is now on the phone
     $("fill").style.width="100%";
-    // reopened during or just after the performance?
-    const el=elapsed();
-    if(getStart() && el>0 && el<DUR0-3) state="stopped";
-    else if(getStart() && el>=DUR0-3 && el<DUR0+3600) state="ended";
-    else { setStart(null); state="ready"; }
+    state="ready";                               // reloading always brings back a working Play button
     render(); redraw();
   }catch(e){ state="failed"; render(); }
 }
@@ -284,9 +277,8 @@ document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==
 
 async function go(){
   if(state!=="ready") return;
-  setStart(Date.now());
   if(audio.readyState>=1){ try{ audio.currentTime=0; }catch(e){} }
-  try{ await audio.play(); }catch(e){ setStart(null); alert(T[lang].noaudio); return; }
+  try{ await audio.play(); }catch(e){ alert(T[lang].noaudio); return; }
   state="playing"; render(); keepAwake(); startTick();
 }
 $("play").onclick=()=>{ if(!$("play").disabled) go(); };
@@ -315,7 +307,7 @@ let taps=0,tapTimer;
 $("title").addEventListener("click",()=>{
   if(state==="loading"||state==="failed") return;
   taps++; clearTimeout(tapTimer); tapTimer=setTimeout(()=>taps=0,1500);
-  if(taps>=5){ taps=0; audio.pause(); state="ready"; setStart(null); try{audio.currentTime=0;}catch(e){} letSleep(); render(); redraw(); }
+  if(taps>=5){ taps=0; audio.pause(); state="ready"; try{audio.currentTime=0;}catch(e){} letSleep(); render(); redraw(); }
 });
 
 /* keep this page itself available offline (reopen or rescan underground) */
